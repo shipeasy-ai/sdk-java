@@ -33,7 +33,7 @@ public final class Engine implements AutoCloseable {
     private static final String DEFAULT_CDN_BASE = "https://cdn.shipeasy.ai";
 
     /** Single runtime source of the SDK version (used for {@code sdk_version}). */
-    public static final String VERSION = "0.24.0";
+    public static final String VERSION = "0.25.0";
 
     private final String apiKey;
     private final String baseUrl;
@@ -128,6 +128,16 @@ public final class Engine implements AutoCloseable {
      */
     private final Map<String, Boolean> warnedTagSettings = new ConcurrentHashMap<>();
 
+    /** Server-side i18n strings cache ({@link #t}, {@link #i18nInlineData}, {@link #i18nLocale}). */
+    private final I18nLabels i18nLabels;
+
+    /**
+     * Test mode ({@link #forTesting()}): {@link #t} returns the KEY verbatim, so
+     * tests and snapshots assert against stable data instead of copy that
+     * changes whenever a translator edits it (sdk-ruby's render_keys_only).
+     */
+    private volatile boolean renderKeysOnly;
+
     private final Map<String, Boolean> flagOverrides = new ConcurrentHashMap<>();
     private final Map<String, Object> configOverrides = new ConcurrentHashMap<>();
     private final Map<String, ExperimentResult> experimentOverrides = new ConcurrentHashMap<>();
@@ -187,6 +197,7 @@ public final class Engine implements AutoCloseable {
         this.apiKey = apiKey;
         this.baseUrl = baseUrl == null ? DEFAULT_BASE_URL : baseUrl.replaceAll("/$", "");
         this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+        this.i18nLabels = new I18nLabels(this.http, this.mapper);
         this.localMode = localMode;
         this.env = env;
         this.logLevel = logLevel == null ? LogLevel.WARN : logLevel;
@@ -253,7 +264,9 @@ public final class Engine implements AutoCloseable {
      * }</pre>
      */
     public static Engine forTesting() {
-        return newLocalMode();
+        Engine e = newLocalMode();
+        e.renderKeysOnly = true;
+        return e;
     }
 
     /**
@@ -391,6 +404,29 @@ public final class Engine implements AutoCloseable {
         if (projectId != null) this.tagProjectId = projectId;
         if (cdnBaseUrl != null) this.tagCdnBaseUrl = cdnBaseUrl;
         return this;
+    }
+
+    /**
+     * How long a fetched i18n strings blob is reused before the next
+     * {@link #t} / {@link #i18nInlineData} refetches it (default 60 seconds).
+     * Wired from {@code Shipeasy.Options#i18nCacheTtl}. Returns {@code this}.
+     */
+    Engine i18nCacheTtl(Duration ttl) {
+        i18nLabels.ttl(ttl);
+        return this;
+    }
+
+    /** The label cache, for tests (fetch seam / clock / TTL). */
+    I18nLabels i18nLabelsForTest() {
+        return i18nLabels;
+    }
+
+    /**
+     * Test seam: seed the strings blob {@code profile} resolves to (never
+     * expires), so {@link #t} works on an offline engine with no network.
+     */
+    void seedI18nForTest(String profile, Map<String, Object> blob) {
+        i18nLabels.seed(cdnBaseFor(null), clientKeyFor(null), profileFor(profile), blob);
     }
 
     /**
@@ -919,11 +955,24 @@ public final class Engine implements AutoCloseable {
      * to {@code configure}.
      */
     public String i18nScriptTag(String clientKey, String profile, String baseUrl) {
+        return i18nScriptTag(clientKey, profile, baseUrl, false);
+    }
+
+    /**
+     * {@link #i18nScriptTag(String, String, String)}, optionally with
+     * {@code data-hide-until-ready="true"} so the loader keeps translated
+     * elements hidden until their strings are in (no flash of keys).
+     */
+    public String i18nScriptTag(String clientKey, String profile, String baseUrl, boolean hideUntilReady) {
         String base = cdnBaseFor(baseUrl);
         String key = clientKeyFor(clientKey);
         warnMissingTagSetting("i18nScriptTag", "clientKey", key);
+        // An explicit close tag, never a self-closing script: HTML has no such
+        // thing, and the parser would swallow the rest of the head as its body.
         return "<script src=\"" + escapeAttr(base + "/sdk/i18n/loader.js") + "\" "
-            + attr("data-key", key) + " " + attr("data-profile", profileFor(profile)) + "></script>";
+            + attr("data-key", key) + " " + attr("data-profile", profileFor(profile))
+            + (hideUntilReady ? " data-hide-until-ready=\"true\"" : "")
+            + "></script>";
     }
 
     /** {@link #i18nScriptTag(String, String, String)} with the default CDN base. */
@@ -937,6 +986,192 @@ public final class Engine implements AutoCloseable {
      */
     public String i18nScriptTag() {
         return i18nScriptTag(null, null, null);
+    }
+
+    // ---- server-side i18n: t(), locale, formatters, inline data ----------
+    //
+    // The browser loader renders translations client-side; these let a server
+    // template render the SAME copy on first paint (no flash of keys), from the
+    // same profile blob the loader fetches: GET {cdn}/sdk/i18n/strings with
+    // the PUBLIC client key. Parity with sdk-ruby i18n_t / sdk-ts i18n.t().
+
+    /**
+     * The strings blob for {@code profile} (null = configured), or {@code null}.
+     * An offline/test engine fetches nothing (the network switch covers this
+     * egress too) and only sees a seeded blob.
+     */
+    private Map<String, Object> i18nBlob(String profile) {
+        String key = clientKeyFor(null);
+        if (!offline) warnMissingTagSetting("t", "clientKey", key);
+        return i18nLabels.fetch(cdnBaseFor(null), key, profileFor(profile), !offline);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> stringsOf(Map<String, Object> blob) {
+        Object s = blob == null ? null : blob.get("strings");
+        return s instanceof Map ? (Map<String, Object>) s : null;
+    }
+
+    /** Locale for a blob + profile: the blob's own locale, else the profile's language, else en. */
+    private static String localeOf(Map<String, Object> blob, String profile) {
+        Object l = blob == null ? null : blob.get("locale");
+        if (l instanceof String && I18nFormat.isLocaleTag((String) l)) return (String) l;
+        String fromProfile = I18nFormat.localeFromProfile(profile);
+        return fromProfile != null ? fromProfile : "en";
+    }
+
+    /** {@link #t(String, Map, String)} with no variables, in the configured profile. */
+    public String t(String key) {
+        return t(key, null, null);
+    }
+
+    /** {@link #t(String, Map, String)} in the configured profile. */
+    public String t(String key, Map<String, ?> variables) {
+        return t(key, variables, null);
+    }
+
+    /**
+     * Translate {@code key} in {@code profile} (null = the configured profile).
+     *
+     * <ul>
+     *   <li>A missing blob or key returns the key itself, so a page never
+     *       renders blank.</li>
+     *   <li>A numeric {@code count} variable selects a plural form: it tries
+     *       {@code key.<category>} (CLDR cardinal category of the profile's
+     *       locale), then {@code key.other}, then {@code key}.</li>
+     *   <li>{@code {{var}}} placeholders are replaced, then ICU plural blocks
+     *       ({@code {count, plural, =0 {none} one {# item} other {# items}}})
+     *       are expanded.</li>
+     *   <li>In test mode ({@code Shipeasy.configureForTesting}) the key is
+     *       returned verbatim, so tests assert stable keys, not copy.</li>
+     * </ul>
+     *
+     * Never throws.
+     */
+    public String t(String key, Map<String, ?> variables, String profile) {
+        if (key == null) return "";
+        if (renderKeysOnly) return key;
+        try {
+            String p = profileFor(profile);
+            Map<String, Object> blob = i18nBlob(p);
+            Map<String, Object> strings = stringsOf(blob);
+            if (strings == null) return key;
+            String locale = localeOf(blob, p);
+            String value = key;
+            for (String k : I18nPlurals.candidateKeys(key, variables, locale)) {
+                Object v = strings.get(k);
+                if (v != null) {
+                    value = String.valueOf(v);
+                    break;
+                }
+            }
+            if (variables != null) {
+                for (Map.Entry<String, ?> e : variables.entrySet()) {
+                    value = value.replace("{{" + e.getKey() + "}}", String.valueOf(e.getValue()));
+                }
+            }
+            return I18nPlurals.format(value, variables, locale);
+        } catch (RuntimeException e) {
+            Log.warn("t(" + key + ") failed: " + e.getMessage());
+            return key;
+        }
+    }
+
+    /** {@link #i18nLocale(String)} for the configured profile. */
+    public String i18nLocale() {
+        return i18nLocale(null);
+    }
+
+    /**
+     * BCP 47 locale of {@code profile} (null = configured): the locale the
+     * published blob declares, else the profile's language ({@code ru} for
+     * {@code ru:prod}), else {@code en}.
+     */
+    public String i18nLocale(String profile) {
+        try {
+            String p = profileFor(profile);
+            return localeOf(i18nBlob(p), p);
+        } catch (RuntimeException e) {
+            return "en";
+        }
+    }
+
+    /** {@link #i18nFormat(String)} for the configured profile. */
+    public I18nFormat i18nFormat() {
+        return i18nFormat(null);
+    }
+
+    /** Date / time / number / currency / list / relative formatters bound to {@link #i18nLocale(String)}. */
+    public I18nFormat i18nFormat(String profile) {
+        return I18nFormat.of(i18nLocale(profile));
+    }
+
+    /** {@link #i18nInlineData(String)} for the configured profile. */
+    public String i18nInlineData() {
+        return i18nInlineData(null);
+    }
+
+    /**
+     * The profile's strings blob inlined as
+     * {@code <script id="i18n-data" type="application/json">}, so the browser
+     * loader has the copy on first paint without a round trip. Empty string
+     * when the blob cannot be fetched. The JSON is escaped so a translated
+     * value containing a closing script tag or an HTML comment opener cannot
+     * break out of the element.
+     */
+    public String i18nInlineData(String profile) {
+        try {
+            Map<String, Object> blob = i18nBlob(profileFor(profile));
+            if (blob == null) return "";
+            return "<script id=\"i18n-data\" type=\"application/json\">" + scriptSafeJson(blob) + "</script>";
+        } catch (RuntimeException e) {
+            Log.warn("i18nInlineData failed: " + e.getMessage());
+            return "";
+        }
+    }
+
+    /** {@link #i18nHeadTags(String)} for the configured profile. */
+    public String i18nHeadTags() {
+        return i18nHeadTags(null);
+    }
+
+    /**
+     * {@link #i18nInlineData(String)} followed by the loader tag, BOTH naming
+     * the same profile. The loader re-fetches whatever its data-profile names,
+     * so a loader left on the configured profile would replace the inlined
+     * per-user language with the default one (sdk-ruby #740).
+     */
+    public String i18nHeadTags(String profile) {
+        String inline = i18nInlineData(profile);
+        String loader = i18nScriptTag(null, profile, null);
+        return inline.isEmpty() ? loader : inline + "\n" + loader;
+    }
+
+    /**
+     * JSON safe to place inside a script element: the characters that can end
+     * the element or open a comment, plus the two line separators JavaScript
+     * once treated as newlines, become unicode escapes (still valid JSON).
+     */
+    String scriptSafeJson(Object v) {
+        String json;
+        try {
+            json = mapper.writeValueAsString(v);
+        } catch (Exception e) {
+            return "{}";
+        }
+        StringBuilder sb = new StringBuilder(json.length() + 16);
+        for (int i = 0; i < json.length(); i++) {
+            char c = json.charAt(i);
+            switch (c) {
+                case '<': sb.append("\\u003c"); break;
+                case '>': sb.append("\\u003e"); break;
+                case '&': sb.append("\\u0026"); break;
+                case '\u2028': sb.append("\\u2028"); break;
+                case '\u2029': sb.append("\\u2029"); break;
+                default: sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     /**

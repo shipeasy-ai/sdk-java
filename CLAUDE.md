@@ -23,7 +23,8 @@ Users are taught exactly **two** things, and the docs must never drift from them
 Plus the package-level statics on `Shipeasy` that let users avoid the heavyweight
 object: `overrideFlag` / `overrideConfig` / `overrideExperiment` /
 `clearOverrides`, `onChange`, `bootstrapScriptTag` / `i18nScriptTag` /
-`devtoolsScriptTag`, the
+`i18nHeadTags` / `i18nInlineData` / `devtoolsScriptTag`, the server-side i18n
+`t` / `i18nLocale` / `i18nFormat` (returning the public `I18nFormat` value), the
 global-form `ShipeasyProvider()` (OpenFeature), and the `See.see()` family.
 
 **The `Engine` class is an internal detail. Do NOT document it.** It stays public

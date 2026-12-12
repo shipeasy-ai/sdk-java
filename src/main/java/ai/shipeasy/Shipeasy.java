@@ -79,6 +79,7 @@ public final class Shipeasy {
         String profile;
         String projectId;
         String cdnBaseUrl;
+        java.time.Duration i18nCacheTtl;
 
         private Options(String apiKey) {
             this.apiKey = apiKey;
@@ -115,6 +116,17 @@ public final class Shipeasy {
          */
         public Options cdnBaseUrl(String cdnBaseUrl) {
             this.cdnBaseUrl = cdnBaseUrl;
+            return this;
+        }
+
+        /**
+         * How long a fetched i18n strings blob is reused by {@link Shipeasy#t}
+         * and {@link Shipeasy#i18nInlineData} before it is fetched again
+         * (default 60 seconds). A published translation shows up server-side
+         * within this window.
+         */
+        public Options i18nCacheTtl(java.time.Duration ttl) {
+            this.i18nCacheTtl = ttl;
             return this;
         }
 
@@ -270,6 +282,7 @@ public final class Shipeasy {
                 opts.isTrackingEnabled, opts.isNetworkEnabled, opts.logLevel);
             e.privateAttributes(opts.privateAttributes).stickyStore(opts.stickyStore);
             e.tagDefaults(opts.clientKey, opts.profile, opts.projectId, opts.cdnBaseUrl);
+            if (opts.i18nCacheTtl != null) e.i18nCacheTtl(opts.i18nCacheTtl);
             e.setInternalErrorReporting(!opts.disableInternalErrorReporting);
             e.setDevOverrides(opts.devOverrides);
             attributes = opts.attributes;
@@ -680,5 +693,75 @@ public final class Shipeasy {
      */
     public static String devtoolsScriptTag(String projectId, String clientKey, String baseUrl, boolean defer) {
         return requireEngine("devtoolsScriptTag").devtoolsScriptTag(projectId, clientKey, baseUrl, defer);
+    }
+
+    // ---- server-side i18n (parity with sdk-ruby i18n_t / sdk-ts i18n.t) ----
+
+    /**
+     * Translate {@code key} in the configured profile. A missing key returns
+     * the key; test mode ({@link #configureForTesting}) always returns it.
+     */
+    public static String t(String key) {
+        return requireEngine("t").t(key);
+    }
+
+    /**
+     * Translate {@code key} with {@code {{var}}} variables in the configured
+     * profile. A numeric {@code count} picks the plural form
+     * ({@code key.one} / {@code key.few} / ... then {@code key.other}, then
+     * {@code key}) and ICU plural blocks in the value are expanded.
+     */
+    public static String t(String key, Map<String, ?> variables) {
+        return requireEngine("t").t(key, variables);
+    }
+
+    /** {@link #t(String, Map)} in {@code profile} (e.g. the request user's {@code "ru:prod"}). */
+    public static String t(String key, Map<String, ?> variables, String profile) {
+        return requireEngine("t").t(key, variables, profile);
+    }
+
+    /** BCP 47 locale of the configured profile (the blob's locale, else the profile language, else en). */
+    public static String i18nLocale() {
+        return requireEngine("i18nLocale").i18nLocale();
+    }
+
+    /** BCP 47 locale of {@code profile} ({@code "ru"} for {@code "ru:prod"}). */
+    public static String i18nLocale(String profile) {
+        return requireEngine("i18nLocale").i18nLocale(profile);
+    }
+
+    /** Date / time / number / currency / list / relative formatters in the configured profile's locale. */
+    public static I18nFormat i18nFormat() {
+        return requireEngine("i18nFormat").i18nFormat();
+    }
+
+    /** Formatters bound to {@link #i18nLocale(String)} for {@code profile}. */
+    public static I18nFormat i18nFormat(String profile) {
+        return requireEngine("i18nFormat").i18nFormat(profile);
+    }
+
+    /** The configured profile's strings inlined as a JSON script element (empty if unavailable). */
+    public static String i18nInlineData() {
+        return requireEngine("i18nInlineData").i18nInlineData();
+    }
+
+    /** {@code profile}'s strings inlined as a JSON script element (empty if unavailable). */
+    public static String i18nInlineData(String profile) {
+        return requireEngine("i18nInlineData").i18nInlineData(profile);
+    }
+
+    /** Inline strings + the loader tag for the configured profile — put it in the head. */
+    public static String i18nHeadTags() {
+        return requireEngine("i18nHeadTags").i18nHeadTags();
+    }
+
+    /** Inline strings + the loader tag, both for {@code profile}. */
+    public static String i18nHeadTags(String profile) {
+        return requireEngine("i18nHeadTags").i18nHeadTags(profile);
+    }
+
+    /** i18n loader tag that keeps translated elements hidden until their strings load. */
+    public static String i18nScriptTag(String clientKey, String profile, String baseUrl, boolean hideUntilReady) {
+        return requireEngine("i18nScriptTag").i18nScriptTag(clientKey, profile, baseUrl, hideUntilReady);
     }
 }

@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.25.0 — 2026-12-12
+
+### Server-side i18n: `t()`, plurals, locale formatters, head tags (shipeasy ops #743 / #744 / #740 parity)
+
+The Java SDK now renders translated copy on the server, matching sdk-ruby 4.9.1
+and sdk-ts 9.7.0. All of it rides the existing `configure()` options (`.clientKey`,
+`.profile`, `.cdnBaseUrl`) — no separate i18n init:
+
+- `Shipeasy.t(key)`, `t(key, variables)`, `t(key, variables, profile)` — fetch the
+  profile's published strings (`GET {cdn}/sdk/i18n/strings?profile=…` with the
+  PUBLIC client key), cached in-process for 60s (new `Options.i18nCacheTtl(Duration)`).
+  A missing blob or key returns the key; a failed fetch logs at warn and keeps the
+  last good copy; nothing is fetched while the SDK is offline. `{{var}}`
+  placeholders are filled. A numeric `count` selects a plural form —
+  `key.<category>`, then `key.other`, then `key` — using CLDR cardinal rules
+  ported from sdk-ruby (same locales, unknown locales use English), and ICU
+  `{count, plural, =0 {…} one {# …} other {# …}}` blocks are expanded. Test mode
+  (`configureForTesting`) returns keys verbatim.
+- `Shipeasy.i18nLocale(profile)` — the blob's locale, else the profile language,
+  else `en`.
+- `Shipeasy.i18nFormat(profile)` returns the new `I18nFormat`: `date`, `time`,
+  `number`, `currency`, `list`, `relative`, bound to that locale (JDK locale data;
+  built-in list and relative-time tables since Java 11 has neither). Never
+  throws — a bad date renders `Invalid Date`.
+- `Shipeasy.i18nInlineData(profile)` (escaped JSON `<script id="i18n-data">`) and
+  `Shipeasy.i18nHeadTags(profile)` = inline data + loader tag, both carrying the
+  same profile (#740).
+- `i18nScriptTag(clientKey, profile, baseUrl, hideUntilReady)` adds
+  `data-hide-until-ready`.
+
 ## 0.24.0 — 2026-11-21
 
 ### Overrides reach APIs on sibling subdomains (shipeasy ops #714)

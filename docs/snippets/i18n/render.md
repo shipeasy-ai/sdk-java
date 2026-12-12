@@ -1,9 +1,16 @@
-Rendering a translated label is **client-side only** — the Java server SDK does
-not expose `t()`. Once the loader tag (see setup) has hydrated the browser, the
-client SDK renders keys:
+Render a translated label on the server with `Shipeasy.t()` — a missing key
+returns the key, `{{var}}` placeholders are filled, and a numeric `count` picks
+the plural form for the profile's locale.
+Assumes `configure()` ran at startup — see Installation.
 
-```js
-// browser, @shipeasy/sdk client
-import { t } from "@shipeasy/sdk/client";
-t("checkout.cta"); // → translated string for the active {{PROFILE}} profile
+```java
+import ai.shipeasy.Shipeasy;
+import java.util.Map;
+
+String cta   = Shipeasy.t("checkout.cta");                               // {{PROFILE}} profile
+String items = Shipeasy.t("cart.items", Map.of("count", 3));             // cart.items.<plural form>
+String ru    = Shipeasy.t("cart.items", Map.of("count", 3), "ru:prod");  // per-request profile
+
+// Dates, numbers, money, lists and relative times in the same locale:
+String total = Shipeasy.i18nFormat("ru:prod").currency(42.5, "EUR");     // "42,50 €"
 ```

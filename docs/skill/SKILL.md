@@ -21,7 +21,7 @@ Maven (`ai.shipeasy:shipeasy`):
 <dependency>
   <groupId>ai.shipeasy</groupId>
   <artifactId>shipeasy</artifactId>
-  <version>0.24.0</version>
+  <version>0.25.0</version>
 </dependency>
 ```
 
@@ -181,7 +181,7 @@ Booleans → gates; strings/numbers/objects → dynamic configs. `targetingKey` 
 - **Private attributes / sticky bucketing:** `Shipeasy.options(key)
   .privateAttributes(List.of("email")).stickyStore(new InMemoryStickyStore())`.
 - **SSR:** package-level `Shipeasy.bootstrapScriptTag(user, anonId)`,
-  `Shipeasy.i18nScriptTag()` and `Shipeasy.devtoolsScriptTag()` (overlay:
+  `Shipeasy.i18nHeadTags()` / `Shipeasy.i18nScriptTag()` and `Shipeasy.devtoolsScriptTag()` (overlay:
   Shift+Alt+S or `?se=1`) — every argument is optional and falls back to the
   configure options (`.clientKey`, `.profile`, `.projectId`, `.cdnBaseUrl`).
 - **Change listeners:** `Shipeasy.onChange(() -> ...)` (requires `.poll(true)`;
@@ -192,6 +192,19 @@ Reference: <https://shipeasy-ai.github.io/sdk-java/pages/advanced.md> ·
 
 ## i18n
 
-This is a **server** SDK — it has **no `t()`**. It emits the loader `<script>` tag
-(`Shipeasy.i18nScriptTag()`, using the PUBLIC client key from the options) so the
-**browser** client SDK renders translations.
+Server-side rendering of translated copy, configured by the same `configure()`
+(`.clientKey(...)` = the PUBLIC client key, `.profile("{{PROFILE}}")`; optional
+`.i18nCacheTtl(Duration)`, default 60s):
+
+```java
+String title = Shipeasy.t("hero.title");                                 // missing key → the key
+String n     = Shipeasy.t("inbox.count", Map.of("count", 5), "ru:prod"); // count → key.<plural form>, key.other, key
+String head  = Shipeasy.i18nHeadTags("ru:prod");  // inline strings + loader tag, SAME profile
+I18nFormat f = Shipeasy.i18nFormat("ru:prod");    // f.date/time/number/currency/list/relative, never throw
+String loc   = Shipeasy.i18nLocale("ru:prod");    // "ru"
+```
+
+`{{var}}` placeholders and ICU `{count, plural, ...}` blocks are expanded; test mode
+(`configureForTesting`) returns keys verbatim; an offline (non-production default)
+process fetches no strings, so `t()` returns keys there. The browser client SDK
+takes over from the loader tag.

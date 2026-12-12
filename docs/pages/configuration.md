@@ -66,7 +66,8 @@ them to `Shipeasy.configure(...)`:
 | `.logLevel(LogLevel)` | `WARN` | Verbosity of the SDK's own diagnostics. See below. |
 | `.attributes(Function)` | identity | Map your user object to the attribute map. |
 | `.clientKey(String)` | none | **Public** client key (`sdk_client_…`) — the default the SSR i18n / devtools tags carry. Never the server key. See [Advanced](advanced.md). |
-| `.profile(String)` | `"en:prod"` | Default i18n profile the SSR tags carry. See [i18n](i18n.md). |
+| `.profile(String)` | `"en:prod"` | Default i18n profile for `Shipeasy.t()` and the SSR tags. See [i18n](i18n.md). |
+| `.i18nCacheTtl(Duration)` | 60 seconds | How long a fetched i18n strings blob is reused by `Shipeasy.t()` / `i18nHeadTags()` before it is refetched. See [i18n](i18n.md). |
 | `.projectId(String)` | none | Project id (`proj_…`) read by `Shipeasy.devtoolsScriptTag()`. See [Advanced](advanced.md). |
 | `.cdnBaseUrl(String)` | `https://cdn.shipeasy.ai` | CDN origin the SSR tags are built against. |
 

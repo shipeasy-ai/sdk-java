@@ -193,6 +193,7 @@ argument (or no `user`) falls back the same way.
 | Helper | No-argument form | Defaults from the options |
 | --- | --- | --- |
 | `Shipeasy.i18nScriptTag()` | `i18nScriptTag(clientKey, profile, baseUrl)` | `.clientKey`, `.profile`, `.cdnBaseUrl` |
+| `Shipeasy.i18nHeadTags()` | `i18nHeadTags(profile)` — inline strings + loader, same profile | `.clientKey`, `.profile`, `.cdnBaseUrl` |
 | `Shipeasy.bootstrapScriptTag()` | `bootstrapScriptTag(user, anonId, i18nProfile, baseUrl)` | anonymous request, `.profile`, `.cdnBaseUrl` |
 | `Shipeasy.devtoolsScriptTag()` | `devtoolsScriptTag(projectId, clientKey, baseUrl, defer)` | `.projectId`, `.clientKey`, `.cdnBaseUrl` |
 

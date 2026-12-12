@@ -48,7 +48,7 @@ Constructing a `Client` before `configure()` has run throws
 - [Configs](configs.md) — `getConfig`, typed values, defaults.
 - [Kill switches](killswitches.md) — `getKillswitch` and named per-key switches.
 - [Experiments](experiments.md) — `universe().assign()`, `Assignment`, `track`.
-- [i18n](i18n.md) — SSR bootstrap for the browser SDK (the server SDK has no `t()`).
+- [i18n](i18n.md) — server-side `t()` with plurals, locale-bound formatters, and the browser loader tags.
 - [Error reporting](error-reporting.md) — `see()` structured error reporting.
 - [Testing](testing.md) — `configureForTesting()` / `configureForOffline()` + the override statics.
 - [OpenFeature](openfeature.md) — the `ShipeasyProvider` server provider.
