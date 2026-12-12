@@ -111,7 +111,11 @@
             <configuration>
               <publishingServerId>central</publishingServerId>
               <autoPublish>true</autoPublish>
-              <waitUntil>published</waitUntil>
+              <!-- validated, not published: autoPublish still releases the
+                   deployment, but Central's publish step can take longer than
+                   the plugin's 30-min poll cap (0.24.0 landed after the run
+                   had already failed on "Polling ... timed out"). -->
+              <waitUntil>validated</waitUntil>
             </configuration>
           </plugin>
         </plugins>
