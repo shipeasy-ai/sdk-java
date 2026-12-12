@@ -1020,22 +1020,40 @@ public final class Engine implements AutoCloseable {
         return fromProfile != null ? fromProfile : "en";
     }
 
-    /** {@link #t(String, Map, String)} with no variables, in the configured profile. */
+    /** {@link #t(String, String, Map, String)} with no fallback or variables, in the configured profile. */
     public String t(String key) {
-        return t(key, null, null);
+        return translate(key, null, null, null);
     }
 
-    /** {@link #t(String, Map, String)} in the configured profile. */
+    /** {@link #t(String, String, Map, String)} with no fallback, in the configured profile. */
     public String t(String key, Map<String, ?> variables) {
-        return t(key, variables, null);
+        return translate(key, null, variables, null);
+    }
+
+    /** {@link #t(String, String, Map, String)} with no fallback. */
+    public String t(String key, Map<String, ?> variables, String profile) {
+        return translate(key, null, variables, profile);
+    }
+
+    /** {@link #t(String, String, Map, String)} with no variables, in the configured profile. */
+    public String t(String key, String fallback) {
+        return translate(key, fallback, null, null);
+    }
+
+    /** {@link #t(String, String, Map, String)} in the configured profile. */
+    public String t(String key, String fallback, Map<String, ?> variables) {
+        return translate(key, fallback, variables, null);
     }
 
     /**
      * Translate {@code key} in {@code profile} (null = the configured profile).
+     * Same contract as sdk-ts {@code i18n.t(key, fallback, vars)} and sdk-ruby
+     * {@code Shipeasy::I18n.t}.
      *
      * <ul>
-     *   <li>A missing blob or key returns the key itself, so a page never
-     *       renders blank.</li>
+     *   <li>A missing key, or a profile whose strings cannot be fetched, returns
+     *       {@code fallback} rendered with the same variables and plural rules;
+     *       with no fallback, the key itself, so a page never renders blank.</li>
      *   <li>A numeric {@code count} variable selects a plural form: it tries
      *       {@code key.<category>} (CLDR cardinal category of the profile's
      *       locale), then {@code key.other}, then {@code key}.</li>
@@ -1046,25 +1064,36 @@ public final class Engine implements AutoCloseable {
      *       returned verbatim, so tests assert stable keys, not copy.</li>
      * </ul>
      *
+     * <p>Overload note: {@code t(key, null, null)} and {@code t(key, null)} are
+     * ambiguous between the fallback and the variables forms and do not
+     * compile. Cast the null ({@code (String) null} or {@code (Map<String, ?>) null})
+     * or call the shorter overload.
+     *
      * Never throws.
      */
-    public String t(String key, Map<String, ?> variables, String profile) {
-        if (key == null) return "";
+    public String t(String key, String fallback, Map<String, ?> variables, String profile) {
+        return translate(key, fallback, variables, profile);
+    }
+
+    private String translate(String key, String fallback, Map<String, ?> variables, String profile) {
+        if (key == null) return fallback == null ? "" : fallback;
         if (renderKeysOnly) return key;
         try {
             String p = profileFor(profile);
             Map<String, Object> blob = i18nBlob(p);
             Map<String, Object> strings = stringsOf(blob);
-            if (strings == null) return key;
             String locale = localeOf(blob, p);
-            String value = key;
-            for (String k : I18nPlurals.candidateKeys(key, variables, locale)) {
-                Object v = strings.get(k);
-                if (v != null) {
-                    value = String.valueOf(v);
-                    break;
+            String value = null;
+            if (strings != null) {
+                for (String k : I18nPlurals.candidateKeys(key, variables, locale)) {
+                    Object v = strings.get(k);
+                    if (v != null) {
+                        value = String.valueOf(v);
+                        break;
+                    }
                 }
             }
+            if (value == null) value = fallback != null ? fallback : key;
             if (variables != null) {
                 for (Map.Entry<String, ?> e : variables.entrySet()) {
                     value = value.replace("{{" + e.getKey() + "}}", String.valueOf(e.getValue()));
@@ -1073,7 +1102,7 @@ public final class Engine implements AutoCloseable {
             return I18nPlurals.format(value, variables, locale);
         } catch (RuntimeException e) {
             Log.warn("t(" + key + ") failed: " + e.getMessage());
-            return key;
+            return fallback != null ? fallback : key;
         }
     }
 

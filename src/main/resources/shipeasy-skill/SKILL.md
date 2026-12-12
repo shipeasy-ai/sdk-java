@@ -198,13 +198,15 @@ Server-side rendering of translated copy, configured by the same `configure()`
 
 ```java
 String title = Shipeasy.t("hero.title");                                 // missing key → the key
+String subj  = Shipeasy.t("email.subject", "Welcome, {{name}}", Map.of("name", n)); // missing → rendered fallback
 String n     = Shipeasy.t("inbox.count", Map.of("count", 5), "ru:prod"); // count → key.<plural form>, key.other, key
 String head  = Shipeasy.i18nHeadTags("ru:prod");  // inline strings + loader tag, SAME profile
 I18nFormat f = Shipeasy.i18nFormat("ru:prod");    // f.date/time/number/currency/list/relative, never throw
 String loc   = Shipeasy.i18nLocale("ru:prod");    // "ru"
 ```
 
-`{{var}}` placeholders and ICU `{count, plural, ...}` blocks are expanded; test mode
+`{{var}}` placeholders and ICU `{count, plural, ...}` blocks are expanded (in the
+fallback too; `t(key, null, null)` is ambiguous — cast the null); test mode
 (`configureForTesting`) returns keys verbatim; an offline (non-production default)
 process fetches no strings, so `t()` returns keys there. The browser client SDK
 takes over from the loader tag.

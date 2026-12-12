@@ -8,11 +8,15 @@ The Java SDK now renders translated copy on the server, matching sdk-ruby 4.9.1
 and sdk-ts 9.7.0. All of it rides the existing `configure()` options (`.clientKey`,
 `.profile`, `.cdnBaseUrl`) — no separate i18n init:
 
-- `Shipeasy.t(key)`, `t(key, variables)`, `t(key, variables, profile)` — fetch the
-  profile's published strings (`GET {cdn}/sdk/i18n/strings?profile=…` with the
-  PUBLIC client key), cached in-process for 60s (new `Options.i18nCacheTtl(Duration)`).
-  A missing blob or key returns the key; a failed fetch logs at warn and keeps the
-  last good copy; nothing is fetched while the SDK is offline. `{{var}}`
+- `Shipeasy.t(key)`, `t(key, variables)`, `t(key, variables, profile)`, plus the
+  fallback forms `t(key, fallback)`, `t(key, fallback, variables)`,
+  `t(key, fallback, variables, profile)` (sdk-ts `i18n.t(key, fallback, vars)` /
+  sdk-ruby `Shipeasy::I18n.t`): a missing key or an unfetchable profile returns
+  the fallback rendered with the same variables and plural rules, else the key.
+  `t(key, null, null)` is ambiguous between the two 3-argument forms — cast the
+  null. Strings come from `GET {cdn}/sdk/i18n/strings?profile=…` with the PUBLIC
+  client key, cached in-process for 60s (new `Options.i18nCacheTtl(Duration)`);
+  a failed fetch logs at warn and keeps the last good copy; nothing is fetched while the SDK is offline. `{{var}}`
   placeholders are filled. A numeric `count` selects a plural form —
   `key.<category>`, then `key.other`, then `key` — using CLDR cardinal rules
   ported from sdk-ruby (same locales, unknown locales use English), and ICU

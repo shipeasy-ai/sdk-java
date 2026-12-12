@@ -720,6 +720,32 @@ public final class Shipeasy {
         return requireEngine("t").t(key, variables, profile);
     }
 
+    /**
+     * Translate {@code key} in the configured profile; a missing key (or
+     * unavailable strings) returns {@code fallback}, else the key. Same as
+     * sdk-ts {@code i18n.t(key, fallback)}.
+     */
+    public static String t(String key, String fallback) {
+        return requireEngine("t").t(key, fallback);
+    }
+
+    /**
+     * {@link #t(String, String)} with {@code {{var}}} variables; the fallback is
+     * rendered with the same variables and plural rules as a found value.
+     */
+    public static String t(String key, String fallback, Map<String, ?> variables) {
+        return requireEngine("t").t(key, fallback, variables);
+    }
+
+    /**
+     * {@link #t(String, String, Map)} in {@code profile}. {@code t(key, null, null)}
+     * is ambiguous with {@link #t(String, Map, String)} and does not compile —
+     * cast the null or call a shorter overload.
+     */
+    public static String t(String key, String fallback, Map<String, ?> variables, String profile) {
+        return requireEngine("t").t(key, fallback, variables, profile);
+    }
+
     /** BCP 47 locale of the configured profile (the blob's locale, else the profile language, else en). */
     public static String i18nLocale() {
         return requireEngine("i18nLocale").i18nLocale();

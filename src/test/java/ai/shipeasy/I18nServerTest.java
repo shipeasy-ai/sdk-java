@@ -84,6 +84,41 @@ class I18nServerTest {
     }
 
     @Test
+    void aMissingKeyRendersTheFallbackWithTheSameRules() {
+        Engine e = engine();
+        // found key wins over the fallback
+        assertEquals("Привет, Ада", e.t("hello", "Hi, {{name}}", Map.of("name", "Ада"), "ru:prod"));
+        // missing key → fallback, interpolated and pluralised
+        assertEquals("Welcome, Ada", e.t("email.subject", "Welcome, {{name}}", Map.of("name", "Ada")));
+        assertEquals("У вас 5 вопросов", e.t("nope",
+            "У вас {count, plural, one {# вопрос} few {# вопроса} many {# вопросов} other {# вопроса}}",
+            Map.of("count", 5), "ru:prod"));
+        assertEquals("Plain", e.t("nope", "Plain"));
+        // an unfetchable profile (no blob) → the fallback too, in that profile's language
+        assertEquals("2 Tage", e.t("days", "{count, plural, one {# Tag} other {# Tage}}", Map.of("count", 2), "de:prod"));
+        // no fallback → the key, still interpolated like sdk-ruby
+        assertEquals("nope", e.t("nope", (String) null));
+        assertEquals("nope", e.t("nope", (String) null, null, "de:prod"));
+        assertEquals("nope", e.t("nope", (Map<String, ?>) null));
+    }
+
+    @Test
+    void testModeIgnoresTheFallbackAndReturnsTheKey() {
+        Engine e = Engine.forTesting();
+        assertEquals("k", e.t("k", "Fallback {{x}}", Map.of("x", 1)));
+    }
+
+    @Test
+    void anUnreachableProfileReturnsTheFallback() {
+        Recorder rec = new Recorder();
+        rec.fail = true;
+        try (Engine e = online(rec, new AtomicLong(0))) {
+            assertEquals("Hi Ada", e.t("k", "Hi {{name}}", Map.of("name", "Ada")));
+            assertEquals("k", e.t("k"));
+        }
+    }
+
+    @Test
     void testModeReturnsTheKeyVerbatim() {
         Engine e = Engine.forTesting().tagDefaults("sdk_client_abc", "ru:prod", null, null);
         e.seedI18nForTest("ru:prod", Map.of("strings", RU));
@@ -160,6 +195,9 @@ class I18nServerTest {
         Shipeasy.useEngineForTest(e, null);
         assertEquals("3 вопроса", Shipeasy.t("q.count", Map.of("count", 3), "ru:prod"));
         assertEquals("Hello", Shipeasy.t("greeting"));
+        assertEquals("Fallback", Shipeasy.t("missing", "Fallback"));
+        assertEquals("3 items", Shipeasy.t("missing", "{{count}} items", Map.of("count", 3)));
+        assertEquals("3 вопроса", Shipeasy.t("q.count", "x", Map.of("count", 3), "ru:prod"));
         assertEquals("ru", Shipeasy.i18nLocale("ru:prod"));
         assertEquals("en", Shipeasy.i18nLocale());
         assertEquals("вчера", Shipeasy.i18nFormat("ru:prod").relative(-1, I18nFormat.Unit.DAY));
@@ -168,6 +206,7 @@ class I18nServerTest {
 
         Shipeasy.configureForTesting(Shipeasy.testOptions().clientKey("k").profile("ru:prod"));
         assertEquals("q.count", Shipeasy.t("q.count", Map.of("count", 3)));
+        assertEquals("q.count", Shipeasy.t("q.count", "fallback"));
         assertEquals("ru", Shipeasy.i18nLocale());
     }
 
